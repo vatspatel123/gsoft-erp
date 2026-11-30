@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { getCachedProducts, refreshProductsInCache } from '../utils/offlineCache'
+import { DateRangeBar, useDateRange, inBounds } from '../components/shared/DateRangeBar'
 import { Layout } from '../components/shared/Layout'
 import { supabase } from '../lib/supabase'
 import { printPurchaseReturn } from '../utils/printBill'
@@ -50,6 +51,8 @@ export function PurchaseReturnPage() {
 
   // History list
   const [history, setHistory] = useState<any[]>([])
+  const histRange = useDateRange('all')
+  const histShown = history.filter(r => inBounds(r.created_at, histRange.bounds))
   const [editing, setEditing] = useState<any>(null)   // the saved return being edited, or null for a new one
   const [historyLoading, setHistoryLoading] = useState(false)
 
@@ -731,10 +734,13 @@ export function PurchaseReturnPage() {
         ) : (
           /* History Tab */
           <div style={{ background: 'white', border: '1px solid #e2e8f0', borderRadius: '16px', overflow: 'hidden' }}>
+            <div style={{ padding: '12px 16px', borderBottom: '1px solid #e2e8f0' }}><DateRangeBar range={histRange} /></div>
             {historyLoading ? (
               <div style={{ textAlign: 'center', padding: '40px', color: '#94a3b8' }}>Loading return history...</div>
-            ) : history.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: '40px', color: '#94a3b8' }}>No purchase returns recorded yet.</div>
+            ) : histShown.length === 0 ? (
+              <div style={{ textAlign: 'center', padding: '40px', color: '#94a3b8' }}>
+                {history.length === 0 ? 'No purchase returns recorded yet.' : 'No purchase returns in these dates.'}
+              </div>
             ) : (
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
                 <thead>
@@ -748,7 +754,7 @@ export function PurchaseReturnPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {history.map(ret => (
+                  {histShown.map(ret => (
                     <tr key={ret.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
                       <td style={{ padding: '12px 16px', fontWeight: 700, color: '#dc2626' }}>
                         {ret.return_no}

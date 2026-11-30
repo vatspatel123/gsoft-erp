@@ -14,6 +14,7 @@ import {
   Tooltip, ResponsiveContainer, Cell
 } from 'recharts'
 import { fmtDayMonth } from '../utils/date'
+import { exchangeRevenueEffect, exchangeCreditGiven } from '../utils/exchangeRevenue'
 
 const IST_OFFSET = 5.5 * 60 * 60 * 1000
 
@@ -149,7 +150,7 @@ export default function ReportsPage() {
   const [items, setItems] = useState<any[]>([])
   const [expenses, setExpenses] = useState<any[]>([])
   const [wh, setWh] = useState({ cash: 0, bank: 0, received: 0, due: 0, bills: 0 })   // wholesale money in this period
-  const [exch, setExch] = useState({ cash: 0, card: 0, upi: 0, credit: 0, refunds: 0, topUp: 0, revDelta: 0, costDelta: 0, count: 0,
+  const [exch, setExch] = useState({ cash: 0, card: 0, upi: 0, credit: 0, refunds: 0, topUp: 0, creditGiven: 0, revDelta: 0, costDelta: 0, count: 0,
     modeCount: { cash: 0, card: 0, upi: 0, credit: 0 }, topUps: [] as { at: string; amount: number }[] })   // exchanges made in this period
   const [exchBySales, setExchBySales] = useState<{ id: string; name: string; role: string; amount: number }[]>([])   // exchange top-ups credited to the salesman who made them
   const [period, setPeriod] = useState<{ from: string; to: string } | null>(null)   // the dates the cards above cover
@@ -230,8 +231,10 @@ export default function ReportsPage() {
         upi: sum(r => r.balance_type === 'customer_pays' ? Number(r.upi_amount) || 0 : 0),
         credit: sum(r => r.balance_type === 'customer_pays' ? Number(r.credit_amount) || 0 : 0),
         modeCount: { cash: withMode('cash'), card: withMode('card'), upi: withMode('upi'), credit: withMode('credit') },
-        topUps: paidIn.map(r => ({ at: r.created_at, amount: Number(r.balance_amount) || 0 })),
-        topUp: sum(r => r.balance_type === 'customer_pays' ? Number(r.balance_amount) || 0 : 0),   // the extra paid (or left pending) on exchanges
+        // Per exchange: + the extra paid (or left pending), - the credit note given (see utils/exchangeRevenue).
+        topUps: (xs as any[]).map(r => ({ at: r.created_at, amount: exchangeRevenueEffect(r) })).filter(t => t.amount !== 0),
+        topUp: sum(r => exchangeRevenueEffect(r)),   // net effect of exchanges on revenue (negative when more credit was given than paid in)
+        creditGiven: sum(r => exchangeCreditGiven(r)),
         refunds: sum(r => r.balance_type === 'store_credit' && (r.refund_mode === 'cash' || r.refund_mode === 'upi') ? Number(r.balance_amount) || 0 : 0),
         // Profit effect of exchanges: what the customer's bill changed by, less what the pieces cost.
         // Pieces handed over cost more stock out; pieces taken back put their cost back.
@@ -574,7 +577,8 @@ export default function ReportsPage() {
                   {statCard('Total Revenue',
                     '₹' + (totalRevenue + exch.topUp)
                       .toLocaleString('en-IN'),
-                    sales.length + ' orders' + (exch.topUp > 0 ? ` + ₹${exch.topUp.toLocaleString('en-IN')} from exchanges` : ''))}
+                    sales.length + ' orders' + (exch.topUp !== 0 ? ` ${exch.topUp > 0 ? '+' : '−'} ₹${Math.abs(exch.topUp).toLocaleString('en-IN')} from exchanges` : '')
+                      + (exch.creditGiven > 0 ? ` (incl. −₹${exch.creditGiven.toLocaleString('en-IN')} credit given)` : ''))}
                   <div style={{ cursor: 'pointer' }} title="Click to see who paid" onClick={() => setShowDues(true)}>
                     {statCard('Old Dues Collected',
                       '₹' + dues.total.toLocaleString('en-IN'),

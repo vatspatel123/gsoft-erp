@@ -11,6 +11,7 @@ import { DeleteBillModal } from '../components/bills/DeleteBillModal'
 import { S } from '../components/bills/billEditStyles'
 import { fmtDate } from '../utils/date'
 import { useLiveRefresh } from '../hooks/useLiveRefresh'
+import { DateRangeBar, useDateRange, inBounds } from '../components/shared/DateRangeBar'
 import { writeLocal, seedLocal } from '../utils/localStore'
 
 /**
@@ -83,13 +84,17 @@ export function PurchaseBillsList({ onEdit }: { onEdit?: (billId: string) => voi
   useEffect(() => { load() }, [load])
   useLiveRefresh(['purchase_bills'], load)
 
+  const range = useDateRange('all')
+  const { from: rFrom, to: rTo } = range.bounds
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase()
-    if (!q) return bills
-    return bills.filter(b =>
+    // The date shown on each bill (the supplier's bill date, else when it was entered).
+    const dated = (rFrom || rTo) ? bills.filter(b => inBounds(new Date(b.supplier_invoice_date || b.created_at).toISOString(), { from: rFrom, to: rTo })) : bills
+    if (!q) return dated
+    return dated.filter(b =>
       itemHits?.has(b.id) ||
       [b.purchase_no, b.supplier_invoice_no, suppliers[b.supplier_id]?.name].some(v => String(v || '').toLowerCase().includes(q)))
-  }, [bills, suppliers, search, itemHits])
+  }, [bills, suppliers, search, itemHits, rFrom, rTo])
 
   const print = async (bill: any) => {
     const { data: items } = await supabase.from('purchase_items')
@@ -130,6 +135,7 @@ export function PurchaseBillsList({ onEdit }: { onEdit?: (billId: string) => voi
               value={search} onChange={e => setSearch(e.target.value)} />
           </div>
         </div>
+        <div style={{ marginBottom: 12 }}><DateRangeBar range={range} /></div>
 
         <div style={{ background: '#fff', border: '1px solid #f3e8ff', borderRadius: 14, overflowX: 'auto' }}>
           {loading ? (

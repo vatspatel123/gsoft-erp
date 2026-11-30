@@ -328,6 +328,32 @@ export function AccountingPage() {
                 <div style={{ fontSize: '11px', color: '#701a75' }}>
                   This is money your customers can still spend at the counter, not cash you collect.
                 </div>
+                {/* Every note: who, how much, when, and which bill it came from, so a surprise credit can be traced. */}
+                <div style={{ marginTop: '10px' }}>
+                  {[...a.creditNotes]
+                    .filter(c => hit([c.customer_name, c.credit_note_no, c.notes], c.customer_phone))
+                    .sort((x, y) => (y.created_at || '').localeCompare(x.created_at || ''))
+                    .map(c => (
+                      <div key={c.id} style={{ background: 'white', border: '1px solid #f5d0fe', borderRadius: '10px', padding: '9px 11px', marginBottom: '6px', fontSize: '12px', display: 'flex', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
+                        <div>
+                          <div style={{ fontWeight: 700, color: '#1a0a2e' }}>
+                            {c.customer_name || 'Customer'}{c.customer_phone ? ` · ${c.customer_phone}` : ''}
+                          </div>
+                          <div style={{ fontFamily: 'DM Mono, monospace', fontSize: '11px', color: '#9333ea' }}>{c.credit_note_no}</div>
+                          <div style={{ fontSize: '11px', color: '#64748b' }}>
+                            {c.notes || 'Store credit'} · issued {fmtDate(new Date(c.created_at))}
+                            {c.expires_at ? ` · valid until ${fmtDate(new Date(c.expires_at))}` : ''}
+                          </div>
+                        </div>
+                        <div style={{ textAlign: 'right', fontFamily: 'DM Mono, monospace' }}>
+                          <div style={{ fontWeight: 700, color: '#9333ea' }}>{INR(c.balance_amount)} left</div>
+                          {c.amount != null && Number(c.amount) !== Number(c.balance_amount) && (
+                            <div style={{ fontSize: '10.5px', color: '#94a3b8' }}>of {INR(c.amount)}</div>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                </div>
               </div>
             )}
           </div>

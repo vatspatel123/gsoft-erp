@@ -43,7 +43,10 @@ export interface CreditNoteRow {
   credit_note_no: string
   customer_name: string | null
   customer_phone: string | null
-  balance_amount: number
+  amount?: number                 // what the note was issued for
+  balance_amount: number          // what is left
+  notes?: string | null           // "Exchange Return Balance for Invoice INV-xxxx": where it came from
+  expires_at?: string | null
   created_at: string
 }
 
@@ -101,7 +104,7 @@ export function useAccounts() {
         // Outstanding store credit is a liability to the customer.
         supabase
           .from('credit_notes')
-          .select('id, credit_note_no, customer_name, customer_phone, balance_amount, created_at')
+          .select('id, credit_note_no, customer_name, customer_phone, amount, balance_amount, notes, expires_at, created_at')
           .eq('status', 'active')
           .gt('balance_amount', 0),
 

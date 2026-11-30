@@ -49,6 +49,7 @@ export function InvoicesPage() {
     customFrom, setCustomFrom, customTo, setCustomTo, todayStr,
     salesmen,
     totalRevenue,
+    creditGivenOnExchanges,
     totalGST,
     avgBillValue,
     paymentBreakdown,
@@ -270,6 +271,12 @@ export function InvoicesPage() {
                 Today
               </button>
               <button
+                className={`date-btn ${dateRange === 'yesterday' ? 'active' : ''}`}
+                onClick={() => setDateRange('yesterday')}
+              >
+                Yesterday
+              </button>
+              <button
                 className={`date-btn ${dateRange === 'week' ? 'active' : ''}`}
                 onClick={() => setDateRange('week')}
               >
@@ -319,6 +326,11 @@ export function InvoicesPage() {
             <div className="stat-content">
               <div className="stat-label">Revenue Today</div>
               <div className="stat-value">₹{totalRevenue.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</div>
+              {creditGivenOnExchanges > 0 && (
+                <div style={{ fontSize: '11px', color: '#9333ea', marginTop: '2px' }}>
+                  after −₹{creditGivenOnExchanges.toLocaleString('en-IN', { maximumFractionDigits: 0 })} credit given on exchanges
+                </div>
+              )}
             </div>
           </div>
 

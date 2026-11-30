@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase'
 import toast from 'react-hot-toast'
 import { getPendingSales, salesmanNameFor } from '../utils/offlineCache'
 import { useLiveRefresh } from './useLiveRefresh'
+import { exchangeRevenueEffect, exchangeCreditGiven } from '../utils/exchangeRevenue'
 
 export interface Invoice {
   id: string
@@ -76,6 +77,7 @@ export interface ExchangeRow {
   salesman_made_it?: boolean
   return_amount: number; new_sale_amount: number; balance_amount: number
   balance_type: 'nil' | 'customer_pays' | 'store_credit'
+  refund_mode?: string | null
   cash_amount: number; card_amount: number; upi_amount: number; credit_amount: number
   customers: { name: string; phone: string } | null
 }
@@ -107,6 +109,7 @@ export function useInvoices() {
       const [ty, tm, td] = (customTo || customFrom || todayStr).split('-').map(Number)
       return { from: new Date(fy, fm - 1, fd).toISOString(), to: new Date(ty, tm - 1, td + 1).toISOString() }
     }
+    if (dateRange === 'yesterday') return { from: new Date(startOfDay(now).getTime() - 86400000).toISOString(), to: startOfDay(now).toISOString() }
     if (dateRange === 'week') return { from: new Date(startOfDay(now).getTime() - 6 * 86400000).toISOString(), to: tomorrow }
     if (dateRange === 'month') return { from: new Date(now.getFullYear(), now.getMonth(), 1).toISOString(), to: tomorrow }
     return { from: startOfDay(now).toISOString(), to: tomorrow }
@@ -254,7 +257,7 @@ export function useInvoices() {
     if (salesmanFilter !== 'all' || paymentFilter === 'credit_overdue_15') { setExchanges([]); return }
     const { from, to } = getDateFilter()
     let q = supabase.from('exchange_bills')
-      .select('id, exchange_no, original_invoice_no, original_sale_id, created_at, return_amount, new_sale_amount, balance_amount, balance_type, cash_amount, card_amount, upi_amount, credit_amount, customers(name, phone)')
+      .select('id, exchange_no, original_invoice_no, original_sale_id, created_at, return_amount, new_sale_amount, balance_amount, balance_type, refund_mode, cash_amount, card_amount, upi_amount, credit_amount, customers(name, phone)')
       .order('created_at', { ascending: false })
     if (from) q = q.gte('created_at', from)
     if (to) q = q.lt('created_at', to)
@@ -338,9 +341,11 @@ export function useInvoices() {
     (sum, inv) => sum + (inv.net_amount || 0),
     0
   )
-  // The extra a customer pays on an exchange is revenue on the day of the exchange (same as Dashboard and Reports).
-  const topUps = exchanges.filter(x => x.balance_type === 'customer_pays')
-  const totalRevenue = billsRevenue + topUps.reduce((sum, x) => sum + (Number(x.balance_amount) || 0), 0)
+  // On the day of the exchange: + what the customer pays extra, - the credit note given (same rule as Dashboard and Reports).
+  const topUps = exchanges.filter(x => x.balance_type === 'customer_pays')   // money taken on exchanges, for the payment-mode tiles
+  const exchangeEffect = exchanges.reduce((sum, x) => sum + exchangeRevenueEffect(x), 0)
+  const creditGivenOnExchanges = exchanges.reduce((sum, x) => sum + exchangeCreditGiven(x), 0)
+  const totalRevenue = billsRevenue + exchangeEffect
 
   const totalGST = invoices.reduce(
     (sum, inv) => sum + (inv.gst_amount || 0),
@@ -412,6 +417,7 @@ export function useInvoices() {
     customFrom, setCustomFrom, customTo, setCustomTo, todayStr,
     salesmen,
     totalRevenue,
+    creditGivenOnExchanges,
     totalGST,
     avgBillValue,
     paymentBreakdown,

@@ -11,6 +11,7 @@ import { appliedTenders, type Tenders } from '../utils/tenders'
 import { exchangeNoFor } from '../utils/invoiceNo'
 import { fmtDate } from '../utils/date'
 import { DeleteBillModal } from '../components/bills/DeleteBillModal'
+import { DateRangeBar, useDateRange } from '../components/shared/DateRangeBar'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 interface ReturnItem {
@@ -157,9 +158,11 @@ export function ExchangePage() {
     if (exc) { setInvoiceInput(exc); void loadExchangeByNo(exc) }
   }, [])
 
+  // History: opens on All time; picking a date range reloads it (keeping what is typed in the search box).
+  const histRange = useDateRange('all')
   useEffect(() => {
-    if (pageTab === 'history') fetchHistory()
-  }, [pageTab])
+    if (pageTab === 'history') fetchHistory(historySearch)
+  }, [pageTab, histRange.key, histRange.from, histRange.to])
 
   const ensureSynced = async () => {
     const pending = getPendingSales()
@@ -712,7 +715,10 @@ export function ExchangePage() {
 
   const [historySearch, setHistorySearch] = useState('')
   // q: exchange number, bill number, customer name / phone, or the barcode of any piece in it.
-  const fetchHistory = async (q = '') => {
+  // Newest 50 first; "Show older" asks for 50 more (the list used to stop at 50, hiding older exchanges).
+  const [historyLimit, setHistoryLimit] = useState(50)
+  const fetchHistory = async (q = '', limit = 50) => {
+    setHistoryLimit(limit)
     setHistoryLoading(true)
     try {
       let query = supabase
@@ -739,7 +745,10 @@ export function ExchangePage() {
         }
         query = query.or(ors.join(','))
       }
-      const { data } = await query.order('created_at', { ascending: false }).limit(term ? 100 : 50)
+      const { from, to } = histRange.bounds
+      if (from) query = query.gte('created_at', from)
+      if (to) query = query.lt('created_at', to)
+      const { data } = await query.order('created_at', { ascending: false }).limit(term ? Math.max(100, limit) : limit)
       setHistory(data || [])
     } catch { } finally { setHistoryLoading(false) }
   }
@@ -776,12 +785,13 @@ export function ExchangePage() {
         {/* ═══════ HISTORY TAB ═══════ */}
         {pageTab === 'history' && (
           <div style={{ background: 'white', border: '1px solid #f3e8ff', borderRadius: '16px', overflow: 'hidden' }}>
+            <div style={{ padding: '12px 14px', borderBottom: '1px solid #f3e8ff' }}><DateRangeBar range={histRange} /></div>
             {historyLoading ? (
               <div style={{ padding: '60px', textAlign: 'center', color: '#94a3b8' }}>Loading history...</div>
             ) : history.length === 0 ? (
               <div style={{ padding: '60px', textAlign: 'center' }}>
                 <div style={{ fontSize: '32px', marginBottom: '8px' }}>🔄</div>
-                <div style={{ color: '#64748b', fontWeight: 500 }}>No exchanges yet</div>
+                <div style={{ color: '#64748b', fontWeight: 500 }}>{histRange.key === 'all' && !historySearch ? 'No exchanges yet' : 'No exchanges for this search / dates'}</div>
               </div>
             ) : (
               <div style={{ overflowX: 'auto' }}>
@@ -843,6 +853,14 @@ export function ExchangePage() {
                     ))}
                   </tbody>
                 </table>
+                {history.length >= historyLimit && (
+                  <div style={{ padding: '14px', textAlign: 'center', borderTop: '1px solid #f3e8ff' }}>
+                    <button onClick={() => fetchHistory(historySearch, historyLimit + 50)}
+                      style={{ background: 'white', border: '1px solid #c084fc', color: '#9333ea', borderRadius: '10px', padding: '8px 18px', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}>
+                      Show older exchanges
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>

@@ -3,6 +3,7 @@ import { writeLocal, seedLocal } from '../utils/localStore';
 import { supabase } from '../lib/supabase';
 import { getCachedProducts, getPendingSales } from '../utils/offlineCache';
 import { fmtDayMonth } from '../utils/date'
+import { exchangeRevenueEffect } from '../utils/exchangeRevenue'
 
 // IST Timezone Constants & Helpers
 const IST_OFFSET = 5.5 * 60 * 60 * 1000
@@ -241,12 +242,15 @@ export function useDashboard() {
             .eq('is_active', true)
           if (products) dbProducts = products
 
-          // The extra money a customer pays on an exchange is revenue on the day it is made.
+          // What an exchange adds to (top-up) or takes off (credit note given) the revenue of the day it is made.
+          // balance_amount below carries that signed effect, so every sum further down just adds it up.
           const { data: exch, error: exchErr } = await supabase
             .from('exchange_bills')
-            .select('created_at, balance_amount')
-            .eq('balance_type', 'customer_pays')
+            .select('created_at, balance_amount, balance_type, refund_mode')
+            .in('balance_type', ['customer_pays', 'store_credit'])
           if (!exchErr && exch) dbExchangeIn = exch
+            .map((x: any) => ({ created_at: x.created_at, balance_amount: exchangeRevenueEffect(x) }))
+            .filter((x: any) => x.balance_amount !== 0)
           try {   // empty until EXCHANGE_SALESMAN.sql has been run
             const [{ data: sx0, error: sxe }, ox] = await Promise.all([
               // Maker gets the full value of the new pieces (owner, 23 Nov 2026; was only the top-up).
