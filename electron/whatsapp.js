@@ -33,6 +33,15 @@ function authDir() {
   return path.join(app.getPath('userData'), 'wa-session')
 }
 
+// Why the link dropped, kept on the PC next to the crash log: %APPDATA%/Retail ERP/whatsapp.log
+function note(error) {
+  try {
+    const { app } = require('electron')
+    fs.appendFileSync(path.join(app.getPath('userData'), 'whatsapp.log'),
+      `${new Date().toISOString()} v${app.getVersion()} dropped code=${error?.output?.statusCode ?? '?'} ${error?.message || ''}\n`)
+  } catch { /* logging must never break the reconnect */ }
+}
+
 function getStatus() {
   return { status, qr: lastQr, me, name: meName }
 }
@@ -45,7 +54,7 @@ async function connect(mainWindow, { reset = false } = {}) {
   try {
     const QRCode = require('qrcode')
     const {
-      default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion,
+      default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, fetchLatestWaWebVersion,
     } = require('@whiskeysockets/baileys')
 
     const dir = authDir()
@@ -53,7 +62,12 @@ async function connect(mainWindow, { reset = false } = {}) {
     fs.mkdirSync(dir, { recursive: true })
 
     const { state, saveCreds } = await useMultiFileAuthState(dir)
-    const { version } = await fetchLatestBaileysVersion()
+    // Ask WhatsApp Web for its CURRENT version. The list Baileys publishes (fetchLatestBaileysVersion) lags
+    // behind: on 1 Dec 2026 WhatsApp refused it with code 405 and no QR ever appeared, while the live
+    // version gave a QR at once. The old list is only the fallback.
+    let version
+    try { ({ version } = await fetchLatestWaWebVersion()) } catch {}
+    if (!version) { try { ({ version } = await fetchLatestBaileysVersion()) } catch {} }
 
     // A second press of "Link WhatsApp" used to open a second socket next to a stuck one.
     if (sock) { try { sock.ev.removeAllListeners('connection.update'); sock.end(undefined) } catch {} sock = null }
@@ -85,6 +99,7 @@ async function connect(mainWindow, { reset = false } = {}) {
       if (connection === 'close') {
         const loggedOut =
           lastDisconnect?.error?.output?.statusCode === DisconnectReason.loggedOut
+        if (!stopping) note(lastDisconnect?.error)
         if (loggedOut || stopping) {
           sock = null; lastQr = null; me = null; meName = null
           if (loggedOut) { try { fs.rmSync(dir, { recursive: true, force: true }) } catch {} }
@@ -92,15 +107,16 @@ async function connect(mainWindow, { reset = false } = {}) {
         } else {
           const code = lastDisconnect?.error?.output?.statusCode
           fails += 1
-          // A damaged saved link (500 bad session, 411 version mismatch) never heals by retrying: start clean, a new QR appears.
-          if (code === 500 || code === 411) {
+          // 411 (device mismatch) never heals by retrying: start clean, a new QR appears. NOT 500: Baileys also
+          // reports every error it doesn't recognise as 500, so deleting the link on it logged the shop out on a blip.
+          if (code === 411) {
             try { fs.rmSync(dir, { recursive: true, force: true }) } catch {}
             sock = null; lastQr = null; me = null; meName = null
             setStatus('disconnected', { reason: 'The saved WhatsApp link was damaged. Press Link WhatsApp to scan again.' })
             return
           }
           setStatus('connecting', { reason: `Reconnecting (code ${code ?? '?'}, try ${fails}). Check the internet on this PC.` })
-          setTimeout(() => { starting = false; connect(win).catch(() => setStatus('disconnected')) }, Math.min(3000 * fails, 30000))
+          setTimeout(() => { connect(win).catch(() => setStatus('disconnected')) }, Math.min(3000 * fails, 30000))
         }
       }
     })

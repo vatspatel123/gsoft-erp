@@ -634,8 +634,15 @@ export function PurchaseReturnPage() {
                             <div style={{ fontWeight: 600, color: '#1e293b' }}>{item.product.name}</div>
                             <div style={{ fontSize: '11px', color: '#64748b' }}>
                               {item.product.size && <span>Size: {item.product.size} · </span>}
+                              {item.product.colour && <span>Colour: {item.product.colour} · </span>}
                               Current Stock: {item.product.stock_qty}
                             </div>
+                            {(item.product.barcode || item.product.sku || item.product.design_no) && (
+                              <div style={{ fontSize: '11px', color: '#475569', fontFamily: 'DM Mono, monospace', marginTop: '2px' }}>
+                                {(item.product.barcode || item.product.sku) && <span>#{item.product.barcode || item.product.sku}</span>}
+                                {item.product.design_no && <span style={{ marginLeft: 8, color: '#94a3b8' }}>D:{item.product.design_no}</span>}
+                              </div>
+                            )}
                           </td>
                           <td style={{ padding: '10px 4px' }}>
                             <input

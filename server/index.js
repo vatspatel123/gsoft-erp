@@ -130,7 +130,7 @@ const getSession = (storeId) => {
 const authDirFor = (storeId) => path.join(DATA_DIR, storeId.replace(/[^a-zA-Z0-9_-]/g, ''))
 
 async function connect(storeId, { reset = false } = {}) {
-  const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion } =
+  const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, fetchLatestWaWebVersion } =
     require('@whiskeysockets/baileys')
 
   const s = getSession(storeId)
@@ -144,7 +144,10 @@ async function connect(storeId, { reset = false } = {}) {
   fs.mkdirSync(authDir, { recursive: true })
 
   const { state, saveCreds } = await useMultiFileAuthState(authDir)
-  const { version } = await fetchLatestBaileysVersion()
+  // WhatsApp Web's current version first: Baileys' own list lags and WhatsApp then refuses with 405 (no QR).
+  let version
+  try { ({ version } = await fetchLatestWaWebVersion()) } catch {}
+  if (!version) { try { ({ version } = await fetchLatestBaileysVersion()) } catch {} }
 
   s.stopping = false
   s.status = 'connecting'

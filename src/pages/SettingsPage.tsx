@@ -1685,7 +1685,9 @@ function WhatsAppTab() {
             <button
               onClick={async () => {
                 setBusy(true)
-                try { await waConnect(status !== 'disconnected'); await refresh() }
+                // Reset deletes the saved link, so while it is only reconnecting ask first.
+                const reset = status === 'qr' || (status === 'connecting' && window.confirm('WhatsApp is trying to reconnect.\n\nOK = remove this link and scan a new QR.\nCancel = keep the link and just retry.'))
+                try { await waConnect(reset); await refresh() }
                 catch (e: any) { toast.error(e.message || 'Could not start WhatsApp') }
                 finally { setBusy(false) }
               }}

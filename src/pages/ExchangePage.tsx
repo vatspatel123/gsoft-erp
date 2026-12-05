@@ -12,6 +12,8 @@ import { exchangeNoFor } from '../utils/invoiceNo'
 import { fmtDate } from '../utils/date'
 import { DeleteBillModal } from '../components/bills/DeleteBillModal'
 import { DateRangeBar, useDateRange } from '../components/shared/DateRangeBar'
+import { AddProductModal } from '../components/pos/AddProductModal'
+import { ExchangeViewModal } from '../components/bills/ExchangeViewModal'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 interface ReturnItem {
@@ -112,6 +114,8 @@ export function ExchangePage() {
   const [replResults, setReplResults] = useState<any[]>([])
   const [replLoading, setReplLoading] = useState(false)
   const replInputRef = useRef<HTMLInputElement>(null)
+  const [showAddProduct, setShowAddProduct] = useState(false)   // add a brand-new product from this screen
+  const [addProductBarcode, setAddProductBarcode] = useState('')
 
   // Right panel
   // What the customer pays when the new items cost more — split like the POS.
@@ -453,7 +457,9 @@ export function ExchangePage() {
     if (data && data.length === 1) { addNewItem(data[0]); setTimeout(() => replInputRef.current?.focus(), 50); return }
     if (data && data.length > 1) { setReplResults(data); toast('More than one product has this code — pick one', { icon: '👆' }); return }
     if (replResults.length === 1) { addNewItem(replResults[0]); setTimeout(() => replInputRef.current?.focus(), 50); return }
-    toast.error('No product found for this code')
+    // Not in the system yet (a new piece): offer to add it right here, barcode filled in.
+    toast('No product has this code — add it as a new product', { icon: '➕' })
+    setAddProductBarcode(code); setShowAddProduct(true)
   }
 
   const addNewItem = (product: any) => {
@@ -700,6 +706,7 @@ export function ExchangePage() {
   // Delete, or "edit": an exchange ties items, stock and refunds together, so it
   // is undone and made again from the same original bill rather than patched.
   const [removing, setRemoving] = useState<{ exc: any; redo: boolean } | null>(null)
+  const [viewing, setViewing] = useState<any>(null)   // the exchange whose details are open (read-only)
   const reprint = (exc: any) => {
     const sign = exc.balance_type === 'customer_pays' ? 1 : exc.balance_type === 'store_credit' ? -1 : 0
     const lines = (rows: any[]) => (rows || []).map((i: any) => ({
@@ -831,6 +838,10 @@ export function ExchangePage() {
                         </td>
                         <td style={{ padding: '12px 14px' }}>
                           <div style={{ display: 'flex', gap: '6px' }}>
+                            <button onClick={() => setViewing(exc)} title="View this exchange bill"
+                              style={{ background: '#fefce8', border: 'none', borderRadius: '6px', padding: '4px 8px', cursor: 'pointer', color: '#a16207', fontSize: '11px' }}>
+                              👁
+                            </button>
                             <button onClick={() => void loadExchangeByNo(exc.exchange_no)} title="Exchange again — open this exchange to exchange its pieces"
                               style={{ background: '#f0fdf4', border: 'none', borderRadius: '6px', padding: '4px 8px', cursor: 'pointer', color: '#16a34a', fontSize: '11px' }}>
                               🔁
@@ -1203,6 +1214,11 @@ export function ExchangePage() {
                           placeholder="Search replacement product, or scan its barcode..."
                         />
                       </div>
+                      {/* New stock just arrived and the customer is here: add the piece without leaving the exchange. */}
+                      <button type="button" onClick={() => { setAddProductBarcode(''); setShowAddProduct(true) }}
+                        style={{ padding: '0 14px', background: 'white', color: '#9333ea', border: '1px solid #c084fc', borderRadius: '10px', fontSize: '13px', fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                        + New product
+                      </button>
                     </div>
                     {replResults.length > 0 && (
                       <div style={{ position: 'absolute', top: 'calc(100% + 4px)', left: 0, right: 0, zIndex: 100, background: 'white', border: '1px solid #f3e8ff', borderRadius: '10px', boxShadow: '0 8px 24px rgba(147,51,234,0.1)', maxHeight: '280px', overflowY: 'auto' }}>
@@ -1504,6 +1520,19 @@ export function ExchangePage() {
           </div>
         )}
       </div>
+      {viewing && <ExchangeViewModal exc={viewing} salesmen={salesmen} onClose={() => setViewing(null)} onPrint={() => reprint(viewing)} />}
+      {showAddProduct && (
+        <AddProductModal
+          barcode={addProductBarcode}
+          onClose={() => { setShowAddProduct(false); setAddProductBarcode('') }}
+          onAdded={product => {
+            // The new piece goes straight in as the replacement; its price and cash/UPI settlement flow through the normal exchange totals.
+            addNewItem(product)
+            setShowAddProduct(false); setAddProductBarcode('')
+            setTimeout(() => replInputRef.current?.focus(), 50)
+          }}
+        />
+      )}
     </Layout>
   )
 }
