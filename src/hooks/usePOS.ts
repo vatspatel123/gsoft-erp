@@ -731,6 +731,7 @@ export function usePOS(salesmanId: string | null = null) {
       // CREDIT_NOTE_AS_PAYMENT.sql not run on this database yet: save the old way (credit note inside
       // the discount) rather than losing the bill.
       if (error && /credit_note_amount/.test(error.message || '')) {
+        toast.error('The database is missing CREDIT_NOTE_AS_PAYMENT.sql, so the credit note was saved as a discount. Run that file in Supabase.', { id: 'cn-sql', duration: 10000 })
         delete saleRecord.credit_note_amount
         saleRecord.discount_amount = totalDiscount + creditNotePaid
         saleRecord.net_amount = amountToPay

@@ -254,9 +254,9 @@ export function useDashboard() {
           try {   // empty until EXCHANGE_SALESMAN.sql has been run
             const [{ data: sx0, error: sxe }, ox] = await Promise.all([
               // Maker gets the full value of the new pieces (owner, 23 Nov 2026; was only the top-up).
-              supabase.from('exchange_bills').select('salesman_id, new_sale_amount').not('salesman_id', 'is', null),
+              supabase.from('exchange_bills').select('salesman_id, new_sale_amount').not('salesman_id', 'is', null).gte('created_at', from).lte('created_at', to),
               // Returned pieces come off the salesman who first sold them (empty until EXCHANGE_ORIGINAL_SALESMAN.sql).
-              supabase.from('exchange_bills').select('original_salesman_id, return_amount').not('original_salesman_id', 'is', null),
+              supabase.from('exchange_bills').select('original_salesman_id, return_amount').not('original_salesman_id', 'is', null).gte('created_at', from).lte('created_at', to),
             ])
             const sx = sxe ? [] : sx0 || []
             const orig = ox.error ? [] : ox.data || []
